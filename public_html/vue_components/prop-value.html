@@ -1,0 +1,267 @@
+﻿<template id='prop-value-template'>
+<div v-if='ready' style='display:flex;flex-direction:row;align-items:baseline;flex-grow:1'>
+	<div v-if='hardselect.length>0'>
+		<div v-if='p.raw.datatype=="wikibase-item"' style='display:inline-flex;flex-direction:row;align-items:flex-start;'>
+			<div style='display:inline-flex;flex-direction:column;min-width:12rem;'>
+				<input type='text' class='form-input' v-model='itemfilter' placeholder='Search...' style='margin:0;border-bottom:0;border-radius:0.25rem 0.25rem 0 0;' />
+				<select v-model='d.statement.mainsnak.datavalue.value.id' @change='setQ(d.statement.mainsnak.datavalue.value.id)' class='custom-select' :size='selectSize' style='width:auto;margin:0;margin-top:-1px;border-radius:0 0 0.25rem 0.25rem;'>
+					<option v-for='(opt,hsnum) in searchselect' :value='opt.id'>
+						{{subLabel(opt)}}
+					</option>
+				</select>
+			</div>
+			<button class='btn btn-outline-primary' @click.prevent='LookupItem' style='margin-left:0.25rem;align-self:center;'>🔍</button>
+		</div>
+	</div>
+    <div v-else-if='is_label_type' style='display:flex;flex-direction:row;'>
+        <div>
+            <select class='form-input' v-model='d.statement.language' style='width:auto;field-sizing:content' @change='onStringChange' :data-init='d.statement.language ? "" : (d.statement.language="en")'><option v-for='lang in config.langs' :value='lang'>{{config.fulllangs[lang]}}</option></select>
+        </div>
+        <div>
+            <input type='text' class='form-input' v-model='d.statement.value' style='width:25rem' tt_placeholder='ph_text' @change='onStringChange' />
+        </div>
+    </div>
+	<div v-else>
+		<div v-if='p.raw.datatype=="wikibase-item"'>
+			<typeahead-search :initial_q='d.statement.mainsnak.datavalue.value.id' :language='tt.language' @setq='setQ($event)'></typeahead-search>
+			<select v-if='softselect.length>0' v-model='d.statement.mainsnak.datavalue.value.id' class='custom-select' style='width:auto;max-width:15rem;'>
+				<option v-for='(q,hsnum) in softselect' :value='q'>
+					{{getLabel(q)}}
+				</option>
+			</select>
+		</div>
+		<div v-else>
+			 <value-validator :prop='prop' @setvalue='onSetValue($event)'></value-validator>
+		</div>
+	</div>
+    <div v-else>
+        {{pv}}
+	</div>
+</div>
+</template>
+
+
+<script>
+'use strict';
+
+Vue.component ( 'prop-value' , {
+	props : [ 'original' , 'prop' , 'num' , 'pv' ] ,
+	data: function () { return { d: {}, p: {}, hardselect: [], softselect: [], ready: false, is_label_type: false, itemfilter: '' } },
+    created : function () {
+    	var me = this ;
+        me.is_label_type = (me.prop=="labels"||me.prop=="aliases"||me.prop=="descriptions") ;
+    	//me.d =  JSON.parse(JSON.stringify(me.original)) ;
+        me.$set ( me , 'd' , JSON.parse(JSON.stringify(me.original)) ) ;
+    	me.d.prop = me.prop ;
+    	me.d.num = me.num ;
+    	me.d.is_changed = false ;
+    	me.d.is_valid = false ;
+		me.p = wd.getItem ( me.prop ) ;
+		let hardselorg = '';
+        if ( typeof me.pv != 'undefined' ) {
+			if (typeof me.pv.hardselect != 'undefined') hardselorg = $.trim(me.pv.hardselect);
+    		if ( typeof me.pv.softselect != 'undefined' ) me.softselect = me.pv.softselect.split(',') ;
+        }
+		if ( typeof me.p == 'undefined' &&  !me.is_label_type ) {
+			console.log ( "No prop in wd: "+me.prop ) ;
+			return ;
+		}
+
+		let loadfunc = function () {
+			let to_load = [];
+			$.each(me.hardselect, function (k, v) { to_load.push(v.id) });
+			$.each(me.softselect, function (k, v) { to_load.push(v) });
+			wd.getItemBatch(to_load, function () {
+				if (typeof me.d.statement == 'undefined') me.createStatement();
+				else if (me.is_label_type) me.d.is_valid = me.d.statement.language != '' && $.trim(me.d.statement.value) != '';
+				else me.d.is_valid = true;
+				if (me.hardselect.length > 0) me.setQ(me.hardselect[0].id);
+				me.ready = true;
+			});
+		};
+		if (hardselorg != '') {
+			me.getEnumItems(hardselorg, loadfunc);
+		} else {
+			loadfunc();
+		}
+	},
+    updated : function () { tt.updateInterface(this.$el) ; } ,
+    mounted : function () { tt.updateInterface(this.$el) ; } ,
+	computed: {
+		searchselect: function () {
+			var me = this;
+			let filter = $.trim(me.itemfilter).toLowerCase();
+			if (filter === '') return me.hardselect;
+			return me.hardselect.filter(function (opt) {
+				let label = me.subLabel(opt).toLowerCase();
+				return label.indexOf(filter) !== -1 || (opt.id || '').toLowerCase().indexOf(filter) !== -1;
+			});
+		},
+		selectSize: function () {
+			let hasFilter = $.trim(this.itemfilter) !== '';
+			if (!hasFilter) return 1;
+			let count = this.searchselect.length;
+			if (count < 2) return 2;
+			if (count > 10) return 10;
+			return count;
+		}
+	},
+    methods : {
+        onSetValue : function ( params ) {
+            var me = this ;
+            me.d.is_valid = params.is_valid ;
+            if ( params.is_valid ) {
+                //console.log(JSON.parse(JSON.stringify(params.statement)));
+                me.d.statement = params.statement ;
+                me.d.is_changed = true ;
+            }
+            me.$emit('datachanged',me.d) ;
+        } ,
+        onStringChange : function () {
+            var me = this ;
+            me.d.is_changed = true ;
+            if ( me.is_label_type ) {
+                if ( me.d.statement.language != '' && me.d.statement.value != '' ) {
+                    me.d.is_valid = true ;
+                }
+            }
+            me.$emit('datachanged',me.d) ;
+        } ,
+    	getLabel : function ( q ) {
+    		let i = wd.getItem(q) ;
+    		if ( typeof i == 'undefined' ) return q ;
+    		return i.getLabel(tt.language);
+    	} ,
+		subLabel: function (opt) {
+			let label = this.getLabel(opt.id);
+			if (!opt.sub) return label;
+			let subtext = '';
+			for (let i = 1; i < opt.sub; i++) subtext += '\u00A0\u00A0\u00A0\u00A0\u00A0';
+			return subtext + '└─ ' + label;
+		},
+		getEnumItems: function (hardselorg, callback) {
+			var me = this;
+			hardselorg = $.trim(hardselorg);
+			let lang = 'en';
+			let sparql = 'SELECT DISTINCT ?parent ?child ?childLabel WHERE { ' +
+				'BIND(wd:' + hardselorg + ' AS ?root) ' +
+				'?child (wdt:P2|wdt:P20|wdt:P17|wdt:P18)+ ?root . ' +
+				'?child (wdt:P2|wdt:P20|wdt:P17|wdt:P18) ?parent . ' +
+				'OPTIONAL { ?child rdfs:label ?childL . FILTER(lang(?childL) = "' + lang + '") } ' +
+				'BIND(COALESCE(?childL, STR(?child)) AS ?childLabel) ' +
+				'} ORDER BY ?parent ?childLabel';
+			let allRows = [];
+			let existing = {};
+			wd.loadSPARQL(sparql, function (d) {
+				if (typeof d != 'undefined' && typeof d.results != 'undefined') {
+					$.each(d.results.bindings, function (k, v) {
+						if (typeof v.child == 'undefined' || v.child.type != 'uri') return;
+						if (typeof v.parent == 'undefined' || v.parent.type != 'uri') return;
+						let itemid = wd.itemFromBinding(v.child);
+						let parent = wd.itemFromBinding(v.parent);
+						let prop = itemid + '|' + parent;
+						if (existing[prop]) return;
+						existing[prop] = true;
+						allRows.push({
+							q: itemid,
+							parent: parent,
+							label: (typeof v.childLabel != 'undefined') ? v.childLabel.value : ''
+						});
+					});
+				}
+				me.hardselectItems(hardselorg, allRows);
+				callback();
+			}, function () {
+				me.hardselectItems(hardselorg, allRows);
+				callback();
+			});
+		},
+		hardselectItems: function (hardselorg, rows) {
+			var me = this;
+			hardselorg = $.trim(hardselorg);
+			let byParent = {};
+			$.each(rows, function (k, r) {
+				if (typeof byParent[r.parent] == 'undefined') byParent[r.parent] = [];
+				byParent[r.parent].push(r);
+			});
+			let labelsort = function (a, b) {
+				return (a.label || a.q).localeCompare(b.label || b.q);
+			};
+			let options = [];
+			let added = {};
+			let subbranch = function (parentid, sub) {
+				let children = byParent[parentid] || [];
+				children.sort(labelsort);
+				$.each(children, function (k, child) {
+					if (added[child.q]) return;
+					added[child.q] = true;
+					options.push({ id: child.q, sub: sub + 1 });
+					subbranch(child.q, sub + 1);
+				});
+			};
+			added[hardselorg] = true;
+			options.push({id: hardselorg, sub: 0});
+			subbranch(hardselorg, 0);
+			me.hardselect = options;
+		},
+    	setQ : function ( new_q ) {
+    		var me = this ;
+    		me.d.statement.mainsnak.datavalue.value.id = new_q ;
+    		me.d.statement.mainsnak.datavalue.value['numeric-id'] = new_q.replace(/\D/g,'') ;
+    		me.d.is_changed = true ;
+    		me.d.is_valid = true ;
+    		me.$emit('datachanged',me.d) ;
+		},
+		LookupItem: function () {
+			let q = this.d.statement
+				&& this.d.statement.mainsnak
+				&& this.d.statement.mainsnak.datavalue
+				&& this.d.statement.mainsnak.datavalue.value
+				&& this.d.statement.mainsnak.datavalue.value.id;
+			if (q) window.open(config.wikibase_url + q, '_blank');
+		},
+    	createStatement : function () {
+    		var me = this ;
+    		let statement = {} ;
+            if ( me.is_label_type ) {
+                statement = {
+                    language:'',
+                    value:''
+                } ;
+                me.$set ( me.d , 'kind' , 'label' ) ;
+            } else if ( me.p.raw.datatype == "wikibase-item" ) {
+    			statement = {
+    				mainsnak : {
+                        snaktype:'value',
+    					property:me.prop,
+    					datavalue :{
+    						value:{
+    							'entity-type':'item',
+    							'numeric-id':0,
+    							'id':''
+    						} ,
+                            type : 'wikibase-entityid'
+    					}
+    				} ,
+                    type:'statement',
+                    rank:'normal'
+    			} ;
+            } else if ( me.p.raw.datatype == "string" ) {
+                statement = {
+                    mainsnak : {
+                        property:me.prop,
+                        datavalue :{
+                            value:'',
+                            type:'string'
+                        }
+                    }
+                } ;
+    		} else {
+            }
+    		me.$set ( me.d , 'statement' , statement ) ;
+    	}
+    } ,
+	template : '#prop-value-template'
+} ) ;
+
+</script>

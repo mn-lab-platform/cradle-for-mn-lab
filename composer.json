@@ -1,0 +1,11 @@
+{
+    "name": "magnusmanske/cradle",
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "repositories": [
+        { "type": "path", "url": "packages/magnustools" }
+    ],
+    "require": {
+        "magnusmanske/toolforge": "@dev"
+    }
+}

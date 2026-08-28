@@ -1,0 +1,73 @@
+<!DOCTYPE HTML>
+<html><head>
+<META NAME="ROBOTS" CONTENT="NOINDEX, NOFOLLOW">
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<title>magnustools Vue ES6 demo</title>
+<link rel="stylesheet" href="https://tools-static.wmflabs.org/cdnjs/ajax/libs/twitter-bootstrap/4.0.0/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://tools-static.wmflabs.org/cdnjs/ajax/libs/leaflet/1.7.1/leaflet.min.css">
+<link rel="stylesheet" href="https://tools-static.wmflabs.org/magnustools/resources/html/wikimedia.css">
+<link rel="stylesheet" href="./styles.css">
+
+<!-- Runtime dependencies (non-module scripts must come before the ES6 module) -->
+<script src="https://tools-static.wmflabs.org/cdnjs/ajax/libs/jquery/3.3.1/jquery.min.js"></script>
+<script src="https://tools-static.wmflabs.org/cdnjs/ajax/libs/twitter-bootstrap/4.0.0/js/bootstrap.bundle.min.js"></script>
+<script src="https://tools-static.wmflabs.org/cdnjs/ajax/libs/vue/2.5.13/vue.min.js"></script>
+<script src="https://tools-static.wmflabs.org/cdnjs/ajax/libs/vue-router/3.0.1/vue-router.min.js"></script>
+<script src="https://tools-static.wmflabs.org/tooltranslate/tt.js"></script>
+<script src="https://tools-static.wmflabs.org/magnustools/resources/js/wikidata.js"></script>
+</head>
+<body>
+    <div id="app">
+        <tool-navbar></tool-navbar>
+        <div class="container mt-3">
+            <widar></widar>
+            <hr/>
+            <h5>typeahead-search</h5>
+            <typeahead-search type="item" @setq="onSelect"></typeahead-search>
+            <p v-if="selected_q">Selected: <wd-link :item="selected_q"></wd-link></p>
+            <hr/>
+            <h5>wd-link / wd-desc</h5>
+            <wd-link item="Q42"></wd-link> &nbsp;
+            <wd-desc item="Q42" autodesc_fallback="1"></wd-desc>
+            <hr/>
+            <h5>commons-thumbnail</h5>
+            <commons-thumbnail filename="Becky_sharp_still.jpg" :width="200"></commons-thumbnail>
+            <hr/>
+            <h5>wd-date</h5>
+            <wd-date :tv="{time:'+1952-01-01T00:00:00Z',precision:9}"></wd-date>
+            <hr/>
+            <h5>publication</h5>
+            <publication item="Q21972555"></publication>
+        </div>
+    </div>
+
+<script type="module">
+/**
+ * Bootstrap the app using the ES6 module library.
+ *
+ * Because Vue 2 is loaded as a classic <script> (not a module) it is available
+ * as the global `Vue`.  The ES6 modules import from the same global via
+ * state.js (Vue.observable).
+ */
+import { setWd, setTt } from './state.js';
+import { initToolTranslate } from './tool-translate.js';
+import { registerAll } from './index.js';
+
+// 1. Initialise shared state
+setWd(new WikiData());
+initToolTranslate('demo');   // or pass an explicit tool name
+
+// 2. Register all components globally
+registerAll(Vue);
+
+// 3. Mount the app
+new Vue({
+    el: '#app',
+    data: { selected_q: '' },
+    methods: {
+        onSelect(q) { this.selected_q = q; },
+    },
+});
+</script>
+</body>
+</html>

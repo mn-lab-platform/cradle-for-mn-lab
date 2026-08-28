@@ -1,0 +1,81 @@
+﻿<style>
+.autodesc_result_text {
+}
+.autodesc_manual_text {
+	color:#AAA;
+}
+</style>
+
+<template id='autodesc-template'>
+<span :key='key'>
+	<span v-if='loaded'>
+		<span v-if='data.result!=""'>
+			<span class='autodesc_result_text'>{{data.result.replace(/<.*?>/g,'')}}</span>
+			<span v-if='add_manual' class='autodesc_manual_text'>; {{data.manual_description}}</span>
+		</span>
+		<span v-else class='autodesc_manual_text'>{{data.manual_description}}</span>
+	</span>
+	<span v-else-if='error_message!=""'><i>{{error_message}}</i></span>
+	<span v-else>...</span>
+</span>
+</template>
+
+<script>
+'use strict';
+
+var autodesc = {
+	loading : {} ,
+	cache : {}
+} ;
+
+Vue.component ( 'autodesc' , {
+	props : [ 'item' , 'mode' , 'language' , 'add_manual' , 'highlight' ] ,
+	data : function () { return { loaded:false , data:{} , error_message:'' , key:'' } } ,
+	created : function () {
+		this.loadDescription() ;
+	} ,
+	/*
+	updated : function () {
+		let me = this ;
+		me.$nextTick(function () {
+			$(me.$el).find('span.autodesc_result_text').each(function(x){me.do_highlight($(x))});
+			$(me.$el).find('span.manual_description').each(function(x){me.do_highlight($(x))});
+		});
+	} ,
+	*/
+	methods : {
+		do_highlight : function (element) {
+			console.log(element.text());
+		} ,
+		loadDescription : function () {
+			var me = this ;
+			me.key = me.item+"|"+(me.mode||'short')+"|"+(me.language||'en') ;
+			if ( typeof autodesc.cache[me.key] != 'undefined' ) {
+				me.data = autodesc.cache[me.key] ;
+				me.loaded = true ;
+				return ;
+			}
+			if ( typeof autodesc.loading[me.key] != 'undefined' && autodesc.loading[me.key] ) {
+				setTimeout ( function () { me.loadDescription() } , 100 ) ;
+				return ;
+			}
+			autodesc.loading[me.key] = true ;
+
+			me.loaded = false ;
+			me.error_message = '' ;
+			let lang = ( typeof me.language != 'undefined' ? me.language : ( typeof tt != 'undefined' ? tt.language : 'en' ) ) ;
+			wd.getItemBatch ( [me.item] , function () {
+				let i = wd.getItem ( me.item ) ;
+				me.data = {
+					result : '' ,
+					manual_description : ( typeof i != 'undefined' ? ( i.getDesc ( lang ) || '' ) : '' )
+				} ;
+				autodesc.cache[me.key] = me.data ;
+				me.loaded = true ;
+				autodesc.loading[me.key] = false ;
+			} ) ;
+		}
+	} ,
+	template : '#autodesc-template'
+} ) ;
+</script>

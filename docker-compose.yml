@@ -1,0 +1,16 @@
+services:
+  cradle:
+    build: .
+    container_name: cradle
+    restart: unless-stopped
+    volumes:
+      - ./public_html/config.js:/opt/cradle/public_html/config.js:ro
+      - ./oauth.ini:/opt/cradle/oauth.ini:ro
+      - ./oauth.ini:/data/project/cradle/oauth.ini:ro
+    networks:
+      - web
+
+networks:
+  web:
+    external: true
+    name: thesaurus-mn_default
